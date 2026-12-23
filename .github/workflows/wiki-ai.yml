@@ -100,6 +100,8 @@ jobs:
           else
             WIKI_BRANCH="wiki-ai/repo-$AFTER_SHA"
           fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -c "$WIKI_BRANCH"
           printf 'WIKI_BRANCH=%s\n' "$WIKI_BRANCH" >> "$GITHUB_ENV"
 
@@ -117,9 +119,15 @@ jobs:
             echo '::error::self-hosted runner 上找不到 claude CLI。'
             exit 1
           fi
-          claude -p "$(cat .github/prompts/wiki-sync.md)" \
+          if [ "$WIKI_MODE" = "repo-change" ]; then
+            context="WIKI_MODE=repo-change WIKI_DIFF_RANGE=$WIKI_DIFF_RANGE"
+          else
+            context="WIKI_MODE=issue-change WIKI_ISSUE_NUMBER=$WIKI_ISSUE_NUMBER WIKI_EVENT_ACTION=$WIKI_EVENT_ACTION"
+          fi
+          claude -p "$context
+          $(cat .github/prompts/wiki-sync.md)" \
             --model opus \
-            --allowedTools "Read,Grep,Glob,Write,Edit,Bash(git status:*),Bash(git diff:*),Bash(git add:*),Bash(git commit:*),Bash(gh issue view:*)" \
+            --allowedTools "Read,Grep,Glob,Write,Edit,Bash(git status:*),Bash(git diff:*),Bash(git add:*),Bash(git commit:*),Bash(gh issue view:*),Bash(python3 scripts/check_docs.py)" \
             --max-turns 40
 
       - name: Verify and publish Wiki PR

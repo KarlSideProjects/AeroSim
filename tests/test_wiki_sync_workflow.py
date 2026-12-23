@@ -29,6 +29,12 @@ class WikiSyncWorkflowTest(unittest.TestCase):
         self.assertIn("invalid diff range", self.workflow)
         self.assertIn("git rev-parse --verify", self.workflow)
 
+    def test_agent_receives_validated_context_and_can_check_docs(self):
+        self.assertIn("WIKI_DIFF_RANGE=$WIKI_DIFF_RANGE", self.workflow)
+        self.assertIn("WIKI_ISSUE_NUMBER=$WIKI_ISSUE_NUMBER", self.workflow)
+        self.assertIn('claude -p "$context', self.workflow)
+        self.assertIn("Bash(python3 scripts/check_docs.py)", self.workflow)
+
     def test_issue_writes_require_maintainer_sync_label(self):
         self.assertIn("wiki-sync", self.workflow)
         self.assertIn("github.event.issue.labels.*.name", self.workflow)

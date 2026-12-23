@@ -6,7 +6,8 @@
 
 ## 輸入模式
 
-環境變數 `WIKI_MODE` 必為以下其中一種：
+工作流程已在首行提供驗證過的參數。請將值直接代入下列指令，不要讀取環境變數。
+`WIKI_MODE` 必為以下其中一種：
 
 - `repo-change`：`WIKI_DIFF_RANGE` 是唯一允許的 diff 範圍。先執行
   `git diff "$WIKI_DIFF_RANGE" -- PRD_AeroSim.md docs/ src/native/ common/flight/ common/rpc/ config/ levels/ extensions/ project.godot .github/TRIAGE.md .out-of-scope/`，再讀取真正相關檔案全文。
