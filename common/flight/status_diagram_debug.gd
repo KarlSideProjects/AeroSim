@@ -47,18 +47,25 @@ func _ready() -> void:
 
     var panel := PanelContainer.new()
     panel.name = "DashboardPanel"
-    panel.custom_minimum_size = Vector2(420.0, 284.0)
+    var surface := StyleBoxFlat.new()
+    surface.bg_color = Color("091727d9")
+    surface.border_color = Color("53cee7")
+    surface.border_width_top = 2
+    surface.set_corner_radius_all(6)
+    surface.set_content_margin_all(8)
+    panel.add_theme_stylebox_override("panel", surface)
     margin.add_child(panel)
     _dashboard_panel = panel
 
     var rows := VBoxContainer.new()
-    rows.add_theme_constant_override("separation", 4)
+    rows.add_theme_constant_override("separation", 1)
     panel.add_child(rows)
 
     var heading := Label.new()
     _heading = heading
     heading.text = _t("ui.dashboard.title")
-    heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    heading.add_theme_color_override("font_color", Color("72dff6"))
+    heading.add_theme_font_size_override("font_size", 14)
     rows.add_child(heading)
 
     _vehicle_selector = OptionButton.new()
@@ -68,8 +75,11 @@ func _ready() -> void:
     rows.add_child(_vehicle_selector)
     _add_label(rows, "status")
     _add_label(rows, "mode")
+    var motors := GridContainer.new()
+    motors.columns = 2
+    rows.add_child(motors)
     for key in MOTOR_KEYS:
-        _add_label(rows, key)
+        _add_label(motors, key)
     _add_label(rows, "battery")
     _add_label(rows, "wind")
     _add_label(rows, "environment")
@@ -104,6 +114,8 @@ func _format(key: String, values: Array) -> String:
 func set_layout_mode(mode: String) -> bool:
     if mode not in ["compact", "full"]:
         return false
+    if layout_mode == mode:
+        return true
     layout_mode = mode
     _apply_layout()
     return true
@@ -373,15 +385,15 @@ func _apply_layout() -> void:
     if _dashboard_margin == null or _dashboard_panel == null:
         return
     var full := layout_mode == "full"
-    _dashboard_margin.offset_left = -536.0 if full else -436.0
-    _dashboard_margin.offset_top = 0.0
-    _dashboard_margin.offset_right = 0.0
-    _dashboard_margin.offset_bottom = 430.0 if full else 300.0
-    var dashboard_size := Vector2(520.0, 414.0) if full else Vector2(420.0, 284.0)
+    var dashboard_size := Vector2(520.0, 414.0) if full else Vector2(420.0, 234.0)
     _dashboard_panel.custom_minimum_size = dashboard_size
     _dashboard_panel.size = dashboard_size
     for key in ["rate", "latency", "timestamp"]:
         _labels[key].visible = full
+    _dashboard_margin.offset_left = -536.0 if full else -436.0
+    _dashboard_margin.offset_top = 0.0
+    _dashboard_margin.offset_right = 0.0
+    _dashboard_margin.offset_bottom = 430.0 if full else 250.0
 
 
 func update_environment(snapshot: Dictionary) -> void:
@@ -400,9 +412,10 @@ func update_environment(snapshot: Dictionary) -> void:
         sun_position.z,
     ])
 
-func _add_label(parent: VBoxContainer, key: String) -> void:
+func _add_label(parent: Container, key: String) -> void:
     var label := Label.new()
-    label.custom_minimum_size = Vector2(288.0, 20.0)
+    label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    label.add_theme_font_size_override("font_size", 13 if key in MOTOR_KEYS else 14)
     label.text = _t("ui.dashboard.empty")
     parent.add_child(label)
     _labels[key] = label

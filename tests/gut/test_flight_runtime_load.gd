@@ -907,6 +907,146 @@ func test_cancelled_controller_confirmation_retains_the_preloaded_terrain_range(
     assert_true(native.disarmed)
 
 
+func test_trial_guidance_tracks_checkpoints_finish_and_reset() -> void:
+    var runtime := _quick_fly_runtime()
+    runtime._build_flight_hud()
+    assert_true(runtime.load_map("industrial_yard"))
+    var route := runtime.loaded_map.get_node("TimeTrial")
+    var ring := route.get_node("TargetRing") as MeshInstance3D
+    var trial := runtime.time_trial
+    trial.start()
+    for position in trial.checkpoint_positions:
+        assert_eq(ring.global_position, position)
+        assert_false(route.get_node("Finish/FinishLabel").is_visible_in_tree())
+        trial.advance(position, 1.0)
+    assert_eq(ring.global_position, trial.finish_position)
+    assert_true(route.get_node("Finish/FinishLabel").is_visible_in_tree())
+    assert_string_contains(runtime.time_trial_status_label.text, runtime._t("ui.map.finish"))
+    assert_string_contains(runtime.osd_labels["lap_checkpoint"].text, runtime._t("ui.map.finish"))
+    trial.advance(trial.finish_position, 1.0)
+    assert_false(ring.visible)
+
+    assert_true(runtime.reset_to_spawn())
+    await _await_runtime_reset_commit(runtime)
+    assert_true(ring.visible)
+    assert_eq(ring.global_position, trial.checkpoint_positions.front())
+
+
+func test_trial_guidance_range_uses_drone_and_hides_on_pause() -> void:
+    var runtime := _quick_fly_runtime()
+    runtime._build_flight_hud()
+    assert_true(runtime.load_map("industrial_yard"))
+    runtime.screen = "flight"
+    runtime.drone_body.global_position = runtime.time_trial.checkpoint_positions.front() + Vector3(3, 4, 0)
+    runtime._refresh_flight_hud()
+    assert_string_contains(runtime._trial_cue.text, "5.0 m")
+    runtime.set_paused(true)
+    runtime._refresh_flight_hud()
+    assert_false(runtime._trial_cue.visible)
+
+
+func test_trial_guidance_points_to_offscreen_targets_only() -> void:
+    var runtime := _quick_fly_runtime()
+    runtime._build_flight_hud()
+    assert_true(runtime.load_map("industrial_yard"))
+    runtime.screen = "flight"
+    var camera := Camera3D.new()
+    runtime.add_child(camera)
+    camera.current = true
+    var target: Vector3 = runtime.time_trial.checkpoint_positions.front()
+    camera.global_position = target + Vector3(10, 0, -2)
+    runtime._refresh_flight_hud()
+    assert_true(runtime._trial_cue.text.begins_with("←"))
+    camera.global_position = target + Vector3(0, -10, 1)
+    runtime._refresh_flight_hud()
+    assert_true(runtime._trial_cue.text.begins_with("↑"))
+    camera.global_position = target + Vector3(0, 0, 10)
+    runtime._refresh_flight_hud()
+    assert_true(runtime._trial_cue.text.left(1).is_valid_int())
+
+
+func test_trial_guidance_confirms_pass_until_simulation_advances() -> void:
+    var runtime := _quick_fly_runtime()
+    runtime._build_flight_hud()
+    assert_true(runtime.load_map("industrial_yard"))
+    runtime.screen = "flight"
+    var trial := runtime.time_trial
+    trial.start()
+    trial.advance(trial.checkpoint_positions.front(), 2.75)
+    assert_string_contains(runtime._trial_cue.text, "1/3 · 2.75 s")
+    trial.advance(trial.checkpoint_positions.front(), 1.5)
+    runtime._refresh_flight_hud()
+    assert_false(runtime._trial_cue.text.contains("2.75 s"))
+    trial.start()
+    assert_true(trial.checkpoint_times.is_empty())
+
+
+func test_trial_guidance_lists_individual_sectors_at_finish() -> void:
+    var runtime := _quick_fly_runtime()
+    runtime._build_flight_hud()
+    assert_true(runtime.load_map("industrial_yard"))
+    var trial := runtime.time_trial
+    trial.start()
+    trial.advance(trial.checkpoint_positions[0], 2.5)
+    trial.advance(trial.checkpoint_positions[1], 1.25)
+    trial.advance(trial.checkpoint_positions[2], 4.0)
+    trial.advance(trial.finish_position, 3.0)
+    assert_string_contains(runtime._finish_sectors.text, "2.50 · 1.25 · 4.00 · 3.00")
+
+
+func _finish_test_run(runtime: FlightRuntime, seconds_per_leg: float) -> void:
+    var trial := runtime.time_trial
+    trial.start()
+    for gate in trial.checkpoint_positions:
+        trial.advance(gate, seconds_per_leg)
+    trial.advance(trial.finish_position, seconds_per_leg)
+
+
+func test_trial_guidance_best_survives_retry_and_separates_spawns() -> void:
+    var runtime := _quick_fly_runtime()
+    runtime._build_flight_hud()
+    assert_true(runtime.load_map("industrial_yard"))
+    _finish_test_run(runtime, 3.0)
+    _finish_test_run(runtime, 4.0)
+    assert_string_contains(runtime._finish_best.text, runtime._format("ui.finish.best", [12.0]))
+    runtime.current_spawn_index = 1
+    _finish_test_run(runtime, 5.0)
+    assert_string_contains(runtime._finish_best.text, runtime._format("ui.finish.best", [20.0]))
+
+
+func test_trial_guidance_compares_against_the_previous_best() -> void:
+    var runtime := _quick_fly_runtime()
+    runtime._build_flight_hud()
+    assert_true(runtime.load_map("industrial_yard"))
+    _finish_test_run(runtime, 4.0)
+    assert_false(runtime._finish_delta.visible)
+    _finish_test_run(runtime, 3.0)
+    assert_string_contains(runtime._finish_delta.text, runtime._format("ui.finish.improved", [4.0]))
+    _finish_test_run(runtime, 3.0)
+    assert_string_contains(runtime._finish_delta.text, runtime._t("ui.finish.tied"))
+    _finish_test_run(runtime, 3.25)
+    assert_string_contains(runtime._finish_delta.text, runtime._format("ui.finish.slower", [1.0]))
+
+
+func test_fpv_excludes_own_airframe_and_keeps_external_camera_visibility() -> void:
+    var runtime := _quick_fly_runtime()
+    runtime._configure_player_airframe()
+    assert_true(runtime.load_map("industrial_yard"))
+    runtime.screen = "flight"
+    runtime.third_person_view = false
+    runtime._update_chase_camera()
+    var meshes: Array[Node] = runtime.drone_body.find_children("*", "MeshInstance3D", true, false)
+    assert_false(meshes.is_empty())
+    for mesh: MeshInstance3D in meshes:
+        assert_eq(mesh.layers & runtime.chase_camera.cull_mask, 0)
+        assert_ne(mesh.layers & runtime.third_person_camera.cull_mask, 0)
+    var other := runtime.secondary_drone_body.get_node("DroneMesh") as MeshInstance3D
+    assert_ne(other.layers & runtime.chase_camera.cull_mask, 0)
+    runtime.screen = "main_menu"
+    runtime._update_chase_camera()
+    for mesh: MeshInstance3D in meshes:
+        assert_ne(mesh.layers & runtime.chase_camera.cull_mask, 0)
+
 func test_switching_to_industrial_yard_unloads_the_retained_terrain_range() -> void:
     var runtime := _quick_fly_runtime()
     runtime.quick_fly()
@@ -2120,6 +2260,28 @@ func test_gamepad_hud_stays_visible_and_clears_sticks_without_a_controller() -> 
     assert_false(bool(display.state.connected))
     assert_eq(float(display.state.yaw), 0.0)
     assert_eq(float(display.state.roll), 0.0)
+
+
+func test_altitude_hold_only_changes_while_actively_flying() -> void:
+    var runtime := _licensed_runtime()
+    runtime.native = FakeNative.new()
+    runtime.takeoff_requested = true
+    runtime.flight_mode = "ASSISTED_HOLD"
+    runtime.screen = "flight"
+    runtime.paused = true
+    runtime.toggle_altitude_hold()
+    assert_eq(runtime.flight_mode, "ASSISTED_HOLD", "Pause preserves the selected hold mode")
+
+    runtime.paused = false
+    runtime.screen = "preflight"
+    runtime.flight_mode = "ASSISTED_HOLD"
+    runtime.toggle_altitude_hold()
+    assert_eq(runtime.flight_mode, "ASSISTED_HOLD", "Preflight ignores stale takeoff requests")
+
+    runtime.screen = "flight"
+    runtime.flight_mode = "ASSISTED_HOLD"
+    runtime.toggle_altitude_hold()
+    assert_eq(runtime.flight_mode, "ANGLE")
 
 
 func test_request_takeoff_does_not_inject_jump_velocity() -> void:
@@ -3708,6 +3870,49 @@ func test_controller_monitor_renders_active_session_channels_and_unavailable_wit
         "ARM: UNAVAILABLE",
         "MODE: UNAVAILABLE",
     ]))
+
+
+func _set_flight_keys(keys: Array, pressed: bool) -> void:
+    for key in keys:
+        var event := InputEventKey.new()
+        event.keycode = key
+        event.physical_keycode = key
+        event.pressed = pressed
+        Input.parse_input_event(event)
+    await get_tree().process_frame
+
+
+func test_keyboard_fallback_steers_only_active_local_flights() -> void:
+    var runtime := FlightRuntime.new()
+    autofree(runtime)
+    runtime.screen = "flight"
+    await _set_flight_keys([KEY_W, KEY_D, KEY_E], true)
+    assert_eq(runtime._keyboard_flight_controls(), Vector3.ZERO)
+    runtime.keyboard_fallback_explicitly_selected = true
+    for mode in ["ANGLE", "ASSISTED_HOLD"]:
+        runtime.flight_mode = mode
+        var controls := runtime._keyboard_flight_controls()
+        assert_gt(controls.x, 0.0)
+        assert_lt(controls.y, 0.0)
+        assert_gt(controls.z, 0.0)
+        assert_lt(Vector2(controls.x, controls.y).length(), FlightRuntime.ANGLE_MAX_TILT_DEGREES)
+        assert_eq(runtime._flight_throttle(), FlightRuntime.KEYBOARD_FLIGHT_THROTTLE)
+        assert_eq(runtime._profile_axis("roll"), 0.0)
+    for field in ["paused", "_airsim_api_control", "controller_safety_latched"]:
+        runtime.set(field, true)
+        assert_eq(runtime._keyboard_flight_controls(), Vector3.ZERO, field)
+        runtime.set(field, false)
+    runtime.flight_mode = "ACRO"
+    assert_eq(runtime._keyboard_flight_controls(), Vector3.ZERO)
+    runtime.flight_mode = "ANGLE"
+    runtime.session_gamepad_profile = InputProfiles.GamepadProfile.xbox_default(7, FakeDeviceState.new())
+    runtime.session_gamepad_device_id = 7
+    assert_eq(runtime._keyboard_flight_controls(), Vector3.ZERO)
+    runtime.session_gamepad_device_id = -1
+    await _set_flight_keys([KEY_S, KEY_A, KEY_Q], true)
+    assert_eq(runtime._keyboard_flight_controls(), Vector3.ZERO)
+    await _set_flight_keys([KEY_W, KEY_D, KEY_E, KEY_S, KEY_A, KEY_Q], false)
+    assert_eq(runtime._keyboard_flight_controls(), Vector3.ZERO)
 
 
 func test_startup_restores_persisted_profile_for_connected_channel_monitor() -> void:

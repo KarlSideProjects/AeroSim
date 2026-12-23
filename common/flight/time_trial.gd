@@ -9,6 +9,7 @@ var finish_position := Vector3.ZERO
 var activation_radius := 2.5
 var next_checkpoint_index := 0
 var elapsed_seconds := 0.0
+var checkpoint_times: Array[float] = []
 var active := false
 var finished := false
 
@@ -32,6 +33,7 @@ func start(reset_trial: bool = true) -> void:
 func reset() -> void:
     next_checkpoint_index = 0
     elapsed_seconds = 0.0
+    checkpoint_times.clear()
     active = false
     finished = false
 
@@ -43,6 +45,7 @@ func advance(position: Vector3, delta_seconds: float) -> void:
     if next_checkpoint_index < checkpoint_positions.size():
         if position.distance_to(checkpoint_positions[next_checkpoint_index]) > activation_radius:
             return
+        checkpoint_times.append(elapsed_seconds)
         next_checkpoint_index += 1
         checkpoint_reached.emit(next_checkpoint_index, checkpoint_positions.size())
     if next_checkpoint_index == checkpoint_positions.size() and position.distance_to(finish_position) <= activation_radius:

@@ -452,7 +452,7 @@ func _run() -> void:
     _expect(monitor != null and monitor.text.contains("ARM: PRESSED | flight control: ARMED"), "A button physical state remains distinct from already armed control")
     _inject_joy_button(known_device_id, JOY_BUTTON_Y, true)
     await _settle(2)
-    _expect(monitor != null and monitor.text.contains("MODE: PRESSED | flight mode: ANGLE"), "Y button physical state shows the actual resulting flight mode")
+    _expect(monitor != null and monitor.text.contains("MODE: PRESSED | flight mode: ALTITUDE_HOLD"), "Y shows pressed without changing paused Assisted Hold")
     var monitor_start_count: int = runtime.controller_monitor_refresh_count
     var monitor_start_ms := Time.get_ticks_msec()
     while Time.get_ticks_msec() - monitor_start_ms < 1_000:
@@ -481,7 +481,7 @@ func _run() -> void:
     _inject_joy_button(known_device_id, JOY_BUTTON_Y, false)
     await _settle(2)
     _expect(monitor != null and monitor.text.contains("ARM: RELEASED | flight control: ARMED"), "A release keeps flight control armed")
-    _expect(monitor != null and monitor.text.contains("MODE: RELEASED | flight mode: ANGLE"), "Y release keeps the actual flight mode")
+    _expect(monitor != null and monitor.text.contains("MODE: RELEASED | flight mode: ALTITUDE_HOLD"), "Y release keeps the actual flight mode")
     _channel_monitor_evidence = {
         "elapsed_wall_time_seconds": monitor_elapsed_seconds,
         "refresh_count": monitor_refresh_count,
@@ -536,7 +536,7 @@ func _run() -> void:
     acro_key.physical_keycode = KEY_C
     acro_key.pressed = true
     runtime._unhandled_input(acro_key)
-    _expect(runtime.flight_mode == "ANGLE", "C cannot switch to ACRO while paused")
+    _expect(runtime.flight_mode == "ASSISTED_HOLD", "C cannot switch to ACRO while paused")
     runtime.show_rates("flight")
     await _settle(2)
     _expect(runtime.screen == "rates" and runtime.paused, "Rates opened from Pause Overlay keeps pause state")

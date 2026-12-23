@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=38 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/third_party/kenney_city_kit_industrial/Models/GLB/building-a.glb" id="1_building_a"]
 [ext_resource type="PackedScene" path="res://assets/third_party/kenney_city_kit_industrial/Models/GLB/building-f.glb" id="2_building_f"]
@@ -6,20 +6,26 @@
 [ext_resource type="PackedScene" path="res://assets/third_party/kenney_city_kit_industrial/Models/GLB/building-q.glb" id="4_building_q"]
 [ext_resource type="PackedScene" path="res://assets/third_party/kenney_city_kit_industrial/Models/GLB/detail-tank.glb" id="5_detail_tank"]
 
-[sub_resource type="StandardMaterial3D" id="MaterialGround"]
-albedo_color = Color(0.16, 0.19, 0.18, 1)
-roughness = 0.92
+[ext_resource type="Texture2D" path="res://assets/third_party/polyhaven/concrete_floor_02_diff_2k.jpg" id="7_floor"]
+[ext_resource type="Texture2D" path="res://assets/third_party/polyhaven/concrete_floor_02_nor_gl_2k.jpg" id="8_normal"]
+[ext_resource type="Shader" path="res://levels/free_flight/yard_stack.gdshader" id="stack"]
+[ext_resource type="Shader" path="res://levels/free_flight/yard_metal.gdshader" id="metal"]
+[ext_resource type="Shader" path="res://levels/free_flight/yard_ground.gdshader" id="6_ground"]
+
+[ext_resource type="Texture2D" path="res://assets/third_party/polyhaven/industrial_sunset_02_2k.hdr" id="sky_texture"]
+
+[ext_resource type="Material" path="res://levels/free_flight/launch_pad.tres" id="pad"]
+
+[sub_resource type="ShaderMaterial" id="MaterialGround"]
+shader = ExtResource("6_ground")
+shader_parameter/floor_color = ExtResource("7_floor")
+shader_parameter/floor_normal = ExtResource("8_normal")
 
 [sub_resource type="PlaneMesh" id="MeshGround"]
-size = Vector2(80, 80)
+size = Vector2(480, 480)
 
 [sub_resource type="BoxShape3D" id="ShapeGround"]
-size = Vector3(80, 0.2, 80)
-
-[sub_resource type="StandardMaterial3D" id="MaterialPlatform"]
-albedo_color = Color(0.12, 0.32, 0.42, 1)
-metallic = 0.45
-roughness = 0.45
+size = Vector3(480, 0.2, 480)
 
 [sub_resource type="BoxMesh" id="MeshPlatform"]
 size = Vector3(4, 0.3, 4)
@@ -27,13 +33,15 @@ size = Vector3(4, 0.3, 4)
 [sub_resource type="BoxShape3D" id="ShapePlatform"]
 size = Vector3(4, 0.3, 4)
 
-[sub_resource type="StandardMaterial3D" id="MaterialContainerBlue"]
-albedo_color = Color(0.06, 0.22, 0.48, 1)
-metallic = 0.25
+[sub_resource type="ShaderMaterial" id="MaterialContainerBlue"]
+shader = ExtResource("metal")
+shader_parameter/paint = Color(0.1, 0.43, 0.74, 1)
+shader_parameter/cargo = true
 
-[sub_resource type="StandardMaterial3D" id="MaterialContainerOrange"]
-albedo_color = Color(0.72, 0.22, 0.06, 1)
-metallic = 0.2
+[sub_resource type="ShaderMaterial" id="MaterialContainerOrange"]
+shader = ExtResource("metal")
+shader_parameter/paint = Color(0.97, 0.33, 0.08, 1)
+shader_parameter/cargo = true
 
 [sub_resource type="BoxMesh" id="MeshContainer"]
 size = Vector3(2.5, 2.4, 6)
@@ -41,9 +49,10 @@ size = Vector3(2.5, 2.4, 6)
 [sub_resource type="BoxShape3D" id="ShapeContainer"]
 size = Vector3(2.5, 2.4, 6)
 
-[sub_resource type="StandardMaterial3D" id="MaterialGate"]
-albedo_color = Color(0.84, 0.68, 0.08, 1)
-metallic = 0.35
+[sub_resource type="ShaderMaterial" id="MaterialGate"]
+shader = ExtResource("metal")
+shader_parameter/paint = Color(1, 0.78, 0.12, 1)
+shader_parameter/cargo = false
 
 [sub_resource type="BoxMesh" id="MeshGatePost"]
 size = Vector3(0.35, 2.4, 0.35)
@@ -57,10 +66,10 @@ size = Vector3(3.8, 0.35, 0.35)
 [sub_resource type="BoxShape3D" id="ShapeGateTop"]
 size = Vector3(3.8, 0.35, 0.35)
 
-[sub_resource type="StandardMaterial3D" id="MaterialTurn"]
-albedo_color = Color(0.95, 0.82, 0.12, 1)
-emission_enabled = true
-emission = Color(0.42, 0.32, 0.02, 1)
+[sub_resource type="ShaderMaterial" id="MaterialTurn"]
+shader = ExtResource("metal")
+shader_parameter/paint = Color(1, 0.78, 0.12, 1)
+shader_parameter/turn = true
 
 [sub_resource type="BoxMesh" id="MeshTurn"]
 size = Vector3(3.5, 1.1, 0.45)
@@ -68,9 +77,9 @@ size = Vector3(3.5, 1.1, 0.45)
 [sub_resource type="BoxShape3D" id="ShapeTurn"]
 size = Vector3(3.5, 1.1, 0.45)
 
-[sub_resource type="StandardMaterial3D" id="MaterialTower"]
-albedo_color = Color(0.48, 0.5, 0.53, 1)
-metallic = 0.6
+[sub_resource type="ShaderMaterial" id="MaterialTower"]
+shader = ExtResource("stack")
+shader_parameter/patina = ExtResource("7_floor")
 
 [sub_resource type="CylinderMesh" id="MeshTower"]
 top_radius = 0.8
@@ -81,11 +90,41 @@ height = 11.0
 radius = 1.1
 height = 11.0
 
+[sub_resource type="PanoramaSkyMaterial" id="YardAtmosphere"]
+panorama = ExtResource("sky_texture")
+energy_multiplier = 0.18
+
+[sub_resource type="Sky" id="YardSky"]
+sky_material = SubResource("YardAtmosphere")
+
+[sub_resource type="Environment" id="YardDaylight"]
+background_mode = 2
+sky = SubResource("YardSky")
+tonemap_mode = 3
+ssao_enabled = true
+ssao_radius = 1.35
+fog_enabled = true
+fog_light_color = Color(0.73, 0.8, 0.88, 1)
+fog_density = 0.002
+fog_sky_affect = 0.15
+
+[sub_resource type="BoxShape3D" id="HangarShape"]
+size = Vector3(9.4, 6.7, 5.6)
+
+[sub_resource type="BoxShape3D" id="WorkshopShape"]
+size = Vector3(9.6, 4, 8)
+
 [node name="IndustrialYard" type="Node3D"]
 
+[node name="AeroSimEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("YardDaylight")
+
 [node name="Sun" type="DirectionalLight3D" parent="."]
-rotation = Vector3(-0.9, -0.55, 0)
-light_energy = 1.5
+rotation = Vector3(-0.43, -0.62, 0)
+light_color = Color(1, 0.87, 0.72, 1)
+light_energy = 1.35
+shadow_enabled = true
+directional_shadow_max_distance = 95.0
 
 [node name="YardVisualAssets" type="Node3D" parent="."]
 metadata/asset_license = "CC0"
@@ -111,6 +150,28 @@ scale = Vector3(4.5, 4.5, 4.5)
 position = Vector3(12, 1.5, -7)
 scale = Vector3(5.0, 5.0, 5.0)
 
+[node name="SouthHangar" type="StaticBody3D" parent="YardVisualAssets"]
+position = Vector3(-22, 0, 34)
+rotation = Vector3(0, 1.5708, 0)
+
+[node name="Model" parent="YardVisualAssets/SouthHangar" instance=ExtResource("1_building_a")]
+scale = Vector3(4.5, 4.5, 4.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="YardVisualAssets/SouthHangar"]
+position = Vector3(0, 3.35, 0)
+shape = SubResource("HangarShape")
+
+[node name="SouthWorkshop" type="StaticBody3D" parent="YardVisualAssets"]
+position = Vector3(22, 0, 31)
+rotation = Vector3(0, -1.5708, 0)
+
+[node name="Model" parent="YardVisualAssets/SouthWorkshop" instance=ExtResource("4_building_q")]
+scale = Vector3(4.5, 4.5, 4.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="YardVisualAssets/SouthWorkshop"]
+position = Vector3(-1.05, 2, 0.05)
+shape = SubResource("WorkshopShape")
+
 [node name="Ground" type="MeshInstance3D" parent="."]
 mesh = SubResource("MeshGround")
 surface_material_override/0 = SubResource("MaterialGround")
@@ -129,7 +190,7 @@ metadata/airsim_segmentation_id = 2
 
 [node name="Mesh" type="MeshInstance3D" parent="SpawnPlatform"]
 mesh = SubResource("MeshPlatform")
-surface_material_override/0 = SubResource("MaterialPlatform")
+surface_material_override/0 = ExtResource("pad")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="SpawnPlatform"]
 shape = SubResource("ShapePlatform")
@@ -138,6 +199,7 @@ shape = SubResource("ShapePlatform")
 position = Vector3(0, 0.6, -24)
 
 [node name="DirectionLabel" type="Label3D" parent="SpawnNorth"]
+billboard = 1
 text = "ui.map.north_spawn"
 outline_size = 4
 font_size = 64
@@ -148,7 +210,7 @@ metadata/airsim_segmentation_id = 8
 
 [node name="Mesh" type="MeshInstance3D" parent="SpawnSouthPlatform"]
 mesh = SubResource("MeshPlatform")
-surface_material_override/0 = SubResource("MaterialPlatform")
+surface_material_override/0 = ExtResource("pad")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="SpawnSouthPlatform"]
 shape = SubResource("ShapePlatform")
@@ -157,6 +219,7 @@ shape = SubResource("ShapePlatform")
 position = Vector3(-24, 0.6, 24)
 
 [node name="DirectionLabel" type="Label3D" parent="SpawnSouth"]
+billboard = 1
 text = "ui.map.south_spawn"
 outline_size = 4
 font_size = 64
@@ -230,6 +293,7 @@ surface_material_override/0 = SubResource("MaterialTurn")
 shape = SubResource("ShapeTurn")
 
 [node name="DirectionLabel" type="Label3D" parent="TurnMarker"]
+billboard = 1
 position = Vector3(0, 1.0, 0)
 text = "ui.map.turn_90"
 outline_size = 4
@@ -258,7 +322,7 @@ outline_size = 6
 font_size = 52
 
 [node name="Checkpoint02" type="Marker3D" parent="TimeTrial"]
-position = Vector3(0, 1.2, 0)
+position = Vector3(0, 1.2, 3)
 
 [node name="DirectionArrow" type="Label3D" parent="TimeTrial/Checkpoint02"]
 position = Vector3(0, 1.2, 0)
@@ -267,7 +331,7 @@ outline_size = 6
 font_size = 52
 
 [node name="Checkpoint03" type="Marker3D" parent="TimeTrial"]
-position = Vector3(6, 1.2, 9)
+position = Vector3(3, 1.2, 9)
 
 [node name="DirectionArrow" type="Label3D" parent="TimeTrial/Checkpoint03"]
 position = Vector3(0, 1.2, 0)
@@ -276,7 +340,7 @@ outline_size = 6
 font_size = 52
 
 [node name="Finish" type="Marker3D" parent="TimeTrial"]
-position = Vector3(8, 3, 18)
+position = Vector3(3, 3, 18)
 
 [node name="FinishLabel" type="Label3D" parent="TimeTrial/Finish"]
 position = Vector3(0, 1.5, 0)

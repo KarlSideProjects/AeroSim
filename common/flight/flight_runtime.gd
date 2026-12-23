@@ -68,6 +68,7 @@ const TRADITIONAL_CHINESE_FONT_NAMES := ["Noto Sans CJK TC", "Microsoft JhengHei
 const MAIN_MENU_ENTRIES_INSET := Vector2(24.0, 56.0)
 const COCKPIT_LEFT_RAIL_WIDTH := 360.0
 const COCKPIT_RIGHT_RAIL_WIDTH := 436.0
+const PLAYER_AIRFRAME_LAYER := 20
 const CHASE_CAMERA_OFFSET := Vector3(-3.0, 1.4, 2.2)
 # The simulation body is +X forward, +Z right, and +Y up, whereas Camera3D
 # looks along local -Z. This rotates the camera into the body convention.
@@ -103,6 +104,10 @@ var loaded_spawn_names: Array[String] = []
 var current_spawn_index := 0
 var selected_wind_preset := ""
 var time_trial: TimeTrialController
+var _trial_targets: Array[Marker3D] = []
+var _trial_ring: MeshInstance3D
+var _trial_cue: Label
+var _trial_best_seconds: Dictionary[String, float] = {}
 var camera_profile: Dictionary = CameraProfile.default_profile()
 var osd_profile: Dictionary = OsdProfile.default_profile()
 var paused := false
@@ -211,6 +216,9 @@ var gsp_panel_status_label: Label
 var status_diagram_back_button: Button
 var finish_panel: Control
 var finish_summary_label: Label
+var _finish_sectors: Label
+var _finish_best: Label
+var _finish_delta: Label
 var camera_panel: Control
 var osd_panel: Control
 var osd_preset_selector: OptionButton
@@ -322,6 +330,7 @@ func _ready() -> void:
     if _has_arg("--aerosim-replay-integration"):
         _run_replay_integration()
         return
+    _configure_player_airframe()
     Input.joy_connection_changed.connect(_on_joy_connection_changed)
     settings_store = SettingsStoreScript.new()
     _load_player_settings()
@@ -1651,6 +1660,11 @@ func _physics_process(delta: float) -> void:
         angle_yaw = _profile_axis("yaw") * ASSISTED_MAX_YAW_RATE_DPS if _has_active_gamepad_profile() else 0.0
     else:
         assisted_horizontal_intent_active = false
+    var keyboard := _keyboard_flight_controls()
+    if keyboard != Vector3.ZERO:
+        angle_roll = keyboard.x
+        angle_pitch = keyboard.y
+        angle_yaw = keyboard.z
     var acro_roll := _profile_axis("roll") if _has_active_gamepad_profile() else _acro_roll_stick()
     var acro_pitch := _profile_axis("pitch") if _has_active_gamepad_profile() else _acro_pitch_stick()
     var acro_yaw := _profile_axis("yaw") if _has_active_gamepad_profile() else _acro_yaw_stick()
@@ -3019,6 +3033,7 @@ func _commit_reset_publication() -> Dictionary:
     _airsim_angular_acceleration = Vector3.ZERO
     if time_trial != null:
         time_trial.reset()
+        _refresh_trial_target()
     if scene_object_catalog != null:
         scene_object_catalog.reset()
     if _airsim_secondary_native != null and secondary_drone_body != null:
@@ -3198,6 +3213,8 @@ func unload_map() -> void:
     loaded_spawn_names.clear()
     current_spawn_index = 0
     time_trial = null
+    _trial_targets.clear()
+    _trial_ring = null
 
 
 func _load_scene_object_catalog() -> void:
@@ -3466,21 +3483,93 @@ func _configure_time_trial(map_root: Node3D) -> void:
     for child in route.get_children():
         if child is Marker3D and child.name.begins_with("Checkpoint"):
             checkpoints.append((child as Marker3D).global_position)
+            _trial_targets.append(child)
+    _trial_targets.append(finish)
     time_trial = TimeTrialController.new()
     time_trial.configure(checkpoints, finish.global_position, 2.5)
     time_trial.checkpoint_reached.connect(_on_trial_checkpoint_reached)
     time_trial.trial_finished.connect(_on_trial_finished)
 
+    var ring_mesh := QuadMesh.new()
+    ring_mesh.size = Vector2.ONE * time_trial.activation_radius * 2.4
+    var material := ShaderMaterial.new()
+    material.shader = preload("res://levels/free_flight/trial_ring.gdshader")
+    _trial_ring = MeshInstance3D.new()
+    _trial_ring.name = "TargetRing"
+    _trial_ring.mesh = ring_mesh
+    _trial_ring.material_override = material
+    _trial_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    route.add_child(_trial_ring)
+    for target in _trial_targets:
+        var label := target.get_node_or_null("FinishLabel" if target == finish else "DirectionArrow") as Label3D
+        if label != null:
+            label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+            label.fixed_size = true
+            label.pixel_size = 0.0009
+            label.position.y = time_trial.activation_radius + 0.45
+            label.offset.y = 38.0
+            label.outline_size = 12
+    _refresh_trial_target()
+
+func _refresh_trial_target() -> void:
+    if _trial_ring == null:
+        return
+    var index := time_trial.next_checkpoint_index
+    _trial_ring.visible = not time_trial.finished
+    for i in _trial_targets.size():
+        _trial_targets[i].visible = _trial_ring.visible and i == index
+    _trial_ring.global_position = _trial_targets[index].global_position
+    var material := _trial_ring.material_override as ShaderMaterial
+    var is_finish := index == time_trial.checkpoint_positions.size()
+    material.set_shader_parameter("tint", Color("ffad1a") if is_finish else Color("00daf9"))
+
+func _trial_progress_text() -> String:
+    if time_trial.finished:
+        return _t("ui.hud.time_trial_finished")
+    if time_trial.next_checkpoint_index == time_trial.checkpoint_positions.size():
+        return _t("ui.map.finish")
+    return _format("ui.hud.time_trial_next", [time_trial.next_checkpoint_index + 1, time_trial.checkpoint_positions.size()])
+
+
 func _on_trial_checkpoint_reached(_index: int, _total: int) -> void:
+    _refresh_trial_target()
     _refresh_flight_hud()
 
 func _on_trial_finished(elapsed_seconds: float) -> void:
+    _refresh_trial_target()
     _reset_airsim_flight_state()
     takeoff_requested = false
     set_paused(true)
     screen = "finish"
     if finish_summary_label != null:
         finish_summary_label.text = _format("ui.finish.summary", [elapsed_seconds])
+        _finish_sectors.hide()
+        _finish_best.hide()
+        _finish_delta.hide()
+        if time_trial != null and time_trial.finished:
+            var sectors := PackedStringArray()
+            var previous := 0.0
+            for stamp in time_trial.checkpoint_times:
+                sectors.append("%.2f" % (stamp - previous))
+                previous = stamp
+            sectors.append("%.2f" % (elapsed_seconds - previous))
+            _finish_sectors.show()
+            _finish_sectors.text = _format("ui.finish.sectors", [" · ".join(sectors)])
+            if not demo_flight_active() and not _demo_flight_finish_pending:
+                var course := "%s/%d" % [loaded_map_id, current_spawn_index]
+                var previous_best: float = _trial_best_seconds.get(course, INF)
+                _trial_best_seconds[course] = minf(previous_best, elapsed_seconds)
+                _finish_best.show()
+                _finish_best.text = _format("ui.finish.best", [_trial_best_seconds[course]])
+                if is_finite(previous_best):
+                    _finish_delta.show()
+                    var delta := roundi(elapsed_seconds * 100.0) - roundi(previous_best * 100.0)
+                    _finish_delta.add_theme_color_override("font_color", Color("ffca80") if delta > 0 else Color("8aefba"))
+                    if delta == 0:
+                        _finish_delta.text = _t("ui.finish.tied")
+                    else:
+                        var key := "ui.finish.improved" if delta < 0 else "ui.finish.slower"
+                        _finish_delta.text = _format(key, [absi(delta) / 100.0])
     _refresh_flight_hud()
 
 func _set_map_error(message: String) -> bool:
@@ -3621,7 +3710,7 @@ func _localized_flight_mode(mode: String) -> String:
             return _t("ui.dashboard.mode_unknown")
 
 func toggle_altitude_hold() -> void:
-    if native == null or not takeoff_requested:
+    if native == null or not takeoff_requested or screen != "flight" or paused:
         return
     if flight_mode in ["ALTITUDE_HOLD", "ASSISTED_HOLD"]:
         flight_mode = "ANGLE"
@@ -3962,6 +4051,9 @@ func _refresh_language_selector() -> void:
 
 
 func _refresh_localized_ui() -> void:
+    var launcher := _gsp_pause_launcher()
+    if gsp_panel_status_label != null and launcher != null:
+        gsp_panel_status_label.text = _t("ui.gsp.ready" if launcher.call("is_panel_ready") else "ui.gsp.unavailable")
     if main_menu_entries_container != null:
         for index in range(min(main_menu_entries_container.get_child_count(), main_menu_entries.size())):
             var button := main_menu_entries_container.get_child(index) as Button
@@ -4660,30 +4752,39 @@ func _build_flight_hud() -> void:
 
     var panel := PanelContainer.new()
     panel.name = "StatusPanel"
+    var surface := _instrument_surface()
+    surface.set_content_margin_all(8)
+    panel.add_theme_stylebox_override("panel", surface)
     margin.add_child(panel)
 
     var rows := VBoxContainer.new()
     rows.name = "StatusRows"
-    rows.add_theme_constant_override("separation", 4)
+    rows.add_theme_constant_override("separation", 3)
     panel.add_child(rows)
 
     key_hints_label = Label.new()
     key_hints_label.name = "KeyHints"
     key_hints_label.text = _t("ui.hints")
     key_hints_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    key_hints_label.add_theme_font_size_override("font_size", 13)
+    key_hints_label.add_theme_color_override("font_color", Color("c4d4e6"))
     rows.add_child(key_hints_label)
 
     arm_status_label = Label.new()
     arm_status_label.name = "ArmStatus"
     arm_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    arm_status_label.add_theme_font_size_override("font_size", 14)
     rows.add_child(arm_status_label)
 
     player_view_label = Label.new()
     player_view_label.name = "PlayerView"
+    player_view_label.add_theme_font_size_override("font_size", 14)
+    player_view_label.add_theme_color_override("font_color", Color("72dff6"))
     rows.add_child(player_view_label)
 
     time_trial_status_label = Label.new()
     time_trial_status_label.name = "TimeTrialStatus"
+    time_trial_status_label.add_theme_font_size_override("font_size", 14)
     rows.add_child(time_trial_status_label)
 
     arm_takeoff_button = Button.new()
@@ -4707,12 +4808,13 @@ func _build_flight_hud() -> void:
     _build_camera_panel()
     _build_osd_panel()
     _build_controller_safety_panel()
+    _build_trial_cue()
     _build_finish_panel()
     _build_license_panel()
 
 
 func _build_cockpit_regions(layer: CanvasLayer) -> void:
-    var left_rail := Panel.new()
+    var left_rail := Control.new()
     left_rail.name = "LeftRail"
     left_rail.set_anchors_preset(Control.PRESET_LEFT_WIDE)
     left_rail.offset_right = COCKPIT_LEFT_RAIL_WIDTH
@@ -4727,7 +4829,7 @@ func _build_cockpit_regions(layer: CanvasLayer) -> void:
     flight_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
     layer.add_child(flight_view)
 
-    var right_rail := Panel.new()
+    var right_rail := Control.new()
     right_rail.name = "RightRail"
     right_rail.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
     right_rail.offset_left = -COCKPIT_RIGHT_RAIL_WIDTH
@@ -4735,17 +4837,27 @@ func _build_cockpit_regions(layer: CanvasLayer) -> void:
     layer.add_child(right_rail)
 
 
+static func _instrument_surface() -> StyleBoxFlat:
+    var surface := StyleBoxFlat.new()
+    surface.bg_color = Color("091727d9")
+    surface.border_color = Color("53cee7")
+    surface.border_width_top = 2
+    surface.set_corner_radius_all(6)
+    return surface
+
+
 func _build_gamepad_hud(layer: CanvasLayer) -> void:
     var margin := MarginContainer.new()
     margin.name = "GamepadHudMargin"
     margin.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
     margin.offset_left = 10.0
-    margin.offset_top = -224.0
-    margin.offset_right = COCKPIT_LEFT_RAIL_WIDTH - 10.0
+    margin.offset_top = -154.0
+    margin.offset_right = 302.0
     margin.offset_bottom = -10.0
     layer.add_child(margin)
     gamepad_hud_panel = PanelContainer.new()
     gamepad_hud_panel.name = "GamepadHudPanel"
+    gamepad_hud_panel.add_theme_stylebox_override("panel", _instrument_surface())
     margin.add_child(gamepad_hud_panel)
     gamepad_hud_display = GamepadTelemetryPanel.new()
     gamepad_hud_display.name = "GamepadTelemetryPanel"
@@ -4755,18 +4867,15 @@ func _build_motor_hud(layer: CanvasLayer) -> void:
     var margin := MarginContainer.new()
     margin.name = "MotorHudMargin"
     margin.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-    margin.offset_left = -COCKPIT_RIGHT_RAIL_WIDTH + 10.0
-    margin.offset_top = -224.0
+    margin.offset_left = -302.0
+    margin.offset_top = -154.0
     margin.offset_right = -10.0
     margin.offset_bottom = -10.0
-    margin.add_theme_constant_override("margin_left", 6)
-    margin.add_theme_constant_override("margin_top", 6)
-    margin.add_theme_constant_override("margin_right", 6)
-    margin.add_theme_constant_override("margin_bottom", 6)
     layer.add_child(margin)
 
     motor_hud_panel = PanelContainer.new()
     motor_hud_panel.name = "MotorHudPanel"
+    motor_hud_panel.add_theme_stylebox_override("panel", _instrument_surface())
     margin.add_child(motor_hud_panel)
     motor_hud_rotor_panel = RotorTelemetryPanel.new()
     motor_hud_rotor_panel.name = "RotorTelemetryPanel"
@@ -4797,7 +4906,9 @@ func _build_osd(layer: CanvasLayer) -> void:
         label.name = String(element).capitalize().replace(" ", "")
         label.mouse_filter = Control.MOUSE_FILTER_STOP
         label.gui_input.connect(_on_osd_label_gui_input.bind(element))
-        label.add_theme_color_override("font_color", Color(0.85, 1.0, 0.85))
+        label.add_theme_color_override("font_color", Color("fff0a7") if element == "warnings" else Color("edfcff"))
+        label.add_theme_color_override("font_outline_color", Color("07101be6"))
+        label.add_theme_constant_override("outline_size", 4)
         label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
         label.add_theme_constant_override("shadow_offset_x", 2)
         label.add_theme_constant_override("shadow_offset_y", 2)
@@ -5033,6 +5144,10 @@ func _open_license_diagnostics() -> void:
 func _build_pause_panel() -> void:
     var panel := PanelContainer.new()
     panel.name = "PausePanel"
+    var surface := _instrument_surface()
+    surface.bg_color = Color("091727f5")
+    surface.set_content_margin_all(14)
+    panel.add_theme_stylebox_override("panel", surface)
     panel.set_anchors_preset(Control.PRESET_CENTER)
     panel.offset_left = -170.0
     panel.offset_top = -240.0
@@ -5046,10 +5161,19 @@ func _build_pause_panel() -> void:
     rows.add_theme_constant_override("separation", 6)
     panel.add_child(rows)
     var title := Label.new()
+    title.name = "Title"
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    title.add_theme_font_size_override("font_size", 20)
+    title.add_theme_color_override("font_color", Color("72dff6"))
     title.text = _t("ui.pause.title")
     rows.add_child(title)
     var resume := Button.new()
     resume.name = "Resume"
+    var primary := StyleBoxFlat.new()
+    primary.bg_color = Color("126981")
+    primary.set_corner_radius_all(4)
+    resume.add_theme_stylebox_override("normal", primary)
+    resume.custom_minimum_size.y = 36
     resume.text = _t("ui.pause.resume")
     resume.pressed.connect(func() -> void: set_paused(false))
     rows.add_child(resume)
@@ -5090,6 +5214,7 @@ func _build_pause_panel() -> void:
     rows.add_child(status_diagram_button)
     _build_gsp_pause_actions(rows)
     var exit := Button.new()
+    exit.add_theme_color_override("font_color", Color("ffac99"))
     exit.name = "Exit"
     exit.text = _t("ui.action.exit")
     exit.pressed.connect(request_exit)
@@ -5109,6 +5234,9 @@ func _build_gsp_pause_actions(rows: VBoxContainer) -> void:
         return
     gsp_panel_status_label = Label.new()
     gsp_panel_status_label.name = "GspPanelStatus"
+    gsp_panel_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    gsp_panel_status_label.add_theme_font_size_override("font_size", 13)
+    gsp_panel_status_label.add_theme_color_override("font_color", Color("bacbd9"))
     gsp_panel_status_label.text = _t("ui.gsp.ready") if bool(launcher.call("is_panel_ready")) else _t("ui.gsp.unavailable")
     gsp_panel_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     rows.add_child(gsp_panel_status_label)
@@ -5186,28 +5314,90 @@ func _build_controller_safety_panel() -> void:
     controller_safety_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     rows.add_child(controller_safety_label)
 
+func _build_trial_cue() -> void:
+    _trial_cue = Label.new()
+    _trial_cue.name = "TrialCue"
+    _trial_cue.set_anchors_preset(Control.PRESET_CENTER_TOP)
+    _trial_cue.offset_left = -140.0
+    _trial_cue.offset_right = 140.0
+    _trial_cue.offset_top = 92.0
+    _trial_cue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _trial_cue.add_theme_font_size_override("font_size", 21)
+    _trial_cue.add_theme_color_override("font_outline_color", Color("071921"))
+    _trial_cue.add_theme_constant_override("outline_size", 6)
+    flight_hud_layer.add_child(_trial_cue)
+
+
+func _refresh_trial_cue() -> void:
+    _trial_cue.visible = _trial_ring != null and _trial_ring.visible and drone_body != null and screen in ["flight", "preflight"] and not paused
+    if not _trial_cue.visible:
+        return
+    var target := _trial_ring.global_position
+    var meters := target.distance_to(drone_body.global_position)
+    var arrow := ""
+    var camera := get_viewport().get_camera_3d()
+    if camera != null and not camera.is_position_in_frustum(target):
+        var bearing := camera.to_local(target)
+        if bearing.z > 0.0 or absf(bearing.x) >= absf(bearing.y):
+            arrow = "←  " if bearing.x < 0.0 else "→  "
+        else:
+            arrow = "↑  " if bearing.y > 0.0 else "↓  "
+    _trial_cue.text = "%s%.1f m" % [arrow, meters]
+    if not time_trial.checkpoint_times.is_empty():
+        var stamp: float = time_trial.checkpoint_times.back()
+        if time_trial.elapsed_seconds - stamp < 1.5:
+            _trial_cue.text += "   ✓ %d/%d · %.2f s" % [time_trial.next_checkpoint_index, time_trial.checkpoint_positions.size(), stamp]
+
+
 func _build_finish_panel() -> void:
     var panel := PanelContainer.new()
     panel.name = "FinishPanel"
     panel.set_anchors_preset(Control.PRESET_CENTER)
-    panel.offset_left = -170.0
-    panel.offset_top = -120.0
-    panel.offset_right = 170.0
-    panel.offset_bottom = 120.0
+    panel.offset_left = -188.0
+    panel.offset_top = -158.0
+    panel.offset_right = 188.0
+    panel.offset_bottom = 158.0
+    var background := StyleBoxFlat.new()
+    background.bg_color = Color("091727f9")
+    background.border_color = Color("53cee7")
+    background.border_width_top = 3
+    background.set_corner_radius_all(10)
+    background.set_content_margin_all(18)
+    panel.add_theme_stylebox_override("panel", background)
     finish_panel = panel
     flight_hud_layer.add_child(panel)
 
     var rows := VBoxContainer.new()
     rows.name = "Rows"
-    rows.add_theme_constant_override("separation", 6)
+    rows.alignment = BoxContainer.ALIGNMENT_CENTER
+    rows.add_theme_constant_override("separation", 8)
     panel.add_child(rows)
     finish_summary_label = Label.new()
     finish_summary_label.name = "Summary"
     finish_summary_label.text = _t("ui.finish.title")
-    rows.add_child(finish_summary_label)
+    finish_summary_label.add_theme_font_size_override("font_size", 24)
+    _finish_sectors = Label.new()
+    _finish_sectors.name = "Sectors"
+    _finish_sectors.add_theme_color_override("font_color", Color("b5cde0"))
+    _finish_best = Label.new()
+    _finish_best.name = "Best"
+    _finish_best.add_theme_color_override("font_color", Color("53cee7"))
+    _finish_delta = Label.new()
+    _finish_delta.name = "Delta"
+    for label: Label in [finish_summary_label, _finish_sectors, _finish_best, _finish_delta]:
+        label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        rows.add_child(label)
+
     var retry := Button.new()
     retry.name = "Retry"
     retry.text = _t("ui.action.retry")
+    retry.custom_minimum_size.y = 40
+    var action := StyleBoxFlat.new()
+    action.bg_color = Color("53cee7")
+    action.set_corner_radius_all(5)
+    retry.add_theme_stylebox_override("normal", action)
+    retry.add_theme_color_override("font_color", Color("091727"))
     retry.pressed.connect(retry_time_trial)
     rows.add_child(retry)
     var change := Button.new()
@@ -5290,7 +5480,7 @@ func _refresh_osd() -> void:
     var mode := String(snapshot.get("mode", flight_mode))
     var lap_text := ""
     if time_trial != null:
-        var trial_state := _t("ui.hud.time_trial_finished") if time_trial.finished else _format("ui.hud.time_trial_next", [time_trial.next_checkpoint_index + 1, time_trial.checkpoint_positions.size()])
+        var trial_state := _trial_progress_text()
         lap_text = _format("ui.osd.lap", [trial_state])
     var endurance := _format_estimated_endurance(snapshot)
     var values := {
@@ -6543,6 +6733,8 @@ func _refresh_flight_hud() -> void:
         controller_safety_label.text = visible_error_message
     if controller_confirmation_panel != null:
         controller_confirmation_panel.visible = screen == "controller_confirmation"
+    if _trial_cue != null:
+        _refresh_trial_cue()
     if finish_panel != null:
         finish_panel.visible = screen == "finish"
     if license_panel != null:
@@ -6576,7 +6768,7 @@ func _refresh_flight_hud() -> void:
     if time_trial_status_label != null:
         time_trial_status_label.visible = time_trial != null and screen in ["preflight", "flight", "finish"]
         if time_trial != null:
-            var trial_state := _t("ui.hud.time_trial_finished") if time_trial.finished else _format("ui.hud.time_trial_next", [time_trial.next_checkpoint_index + 1, time_trial.checkpoint_positions.size()])
+            var trial_state := _trial_progress_text()
             time_trial_status_label.text = _format("ui.hud.time_trial", [trial_state, time_trial.elapsed_seconds])
     _refresh_motor_hud()
     _refresh_gamepad_hud()
@@ -6631,7 +6823,7 @@ func _refresh_motor_hud() -> void:
 func _refresh_quick_adjust_hud() -> void:
     if quick_adjust_status_label == null:
         return
-    quick_adjust_status_label.visible = screen == "flight"
+    quick_adjust_status_label.visible = screen == "flight" and _quick_adjust_active_slot >= 0
     if _quick_adjust_active_slot >= 0 and _quick_adjust_active_slot < _quick_adjust_profile.slots.size() and _quick_adjust_profile.slots[_quick_adjust_active_slot] != null:
         var quick_slot: Dictionary = _quick_adjust_profile.slots[_quick_adjust_active_slot]
         quick_adjust_status_label.text = _format("ui.hud.quick_adjust_active", [_quick_adjust_active_slot + 1, String(quick_slot.parameter), _quick_adjust_last_value])
@@ -6895,6 +7087,21 @@ func _configured_hover_throttle() -> float:
 func _profile_throttle_is_low() -> bool:
     return _has_active_gamepad_profile() and session_gamepad_profile.throttle_axis_is_low(_profile_throttle_raw())
 
+# Body axes in degrees (roll, pitch) and degrees per second (yaw).
+func _keyboard_flight_controls() -> Vector3:
+    if not keyboard_fallback_explicitly_selected or _has_active_gamepad_profile():
+        return Vector3.ZERO
+    if screen != "flight" or paused or controller_safety_latched or flight_mode not in ["ANGLE", "ASSISTED_HOLD"]:
+        return Vector3.ZERO
+    if _airsim_api_control or px4_sitl_bridge != null or demo_flight_active() or _demo_flight_finish_pending:
+        return Vector3.ZERO
+    var roll := int(Input.is_physical_key_pressed(KEY_D)) - int(Input.is_physical_key_pressed(KEY_A))
+    var pitch := int(Input.is_physical_key_pressed(KEY_S)) - int(Input.is_physical_key_pressed(KEY_W))
+    var yaw := int(Input.is_physical_key_pressed(KEY_E)) - int(Input.is_physical_key_pressed(KEY_Q))
+    var tilt := Vector2(roll, pitch).normalized() * (ANGLE_MAX_TILT_DEGREES / 3.0)
+    var yaw_limit := ASSISTED_MAX_YAW_RATE_DPS if flight_mode == "ASSISTED_HOLD" else ANGLE_MAX_YAW_RATE_DPS
+    return Vector3(tilt.x, tilt.y, yaw * yaw_limit / 3.0)
+
 func _angle_roll_degrees() -> float:
     return _profile_axis("roll") * ANGLE_MAX_TILT_DEGREES
 
@@ -6926,10 +7133,19 @@ func _profile_input_status() -> String:
     var is_low := _profile_throttle_is_low()
     return _format("ui.hud.input_profile", [roundi(throttle * 100.0), _t("ui.hud.low") if is_low else _t("ui.hud.high"), _localized_button_state(session_gamepad_profile.arm_pressed), _localized_button_state(session_gamepad_profile.mode_pressed)])
 
+func _configure_player_airframe() -> void:
+    if drone_body == null:
+        return
+    # The imported model and its fallback share one layer visible to external cameras.
+    for mesh: MeshInstance3D in drone_body.find_children("*", "MeshInstance3D", true, false):
+        mesh.layers = 1 << (PLAYER_AIRFRAME_LAYER - 1)
+
+
 func _update_chase_camera() -> void:
     if chase_camera == null or drone_body == null:
         return
     var player_map_view := _reset_pending_token == 0 and loaded_map != null and screen in ["preflight", "flight", "finish", "controller_confirmation", "fallback_prompt"]
+    chase_camera.set_cull_mask_value(PLAYER_AIRFRAME_LAYER, not player_map_view)
     if player_map_view:
         chase_camera.global_position = drone_body.global_position + drone_body.global_basis * Vector3(0.0, 0.03, 0.0)
         chase_camera.global_basis = drone_body.global_basis * FPV_CAMERA_BODY_ALIGNMENT * Basis(Vector3.RIGHT, deg_to_rad(float(camera_profile.camera_angle_deg)))
