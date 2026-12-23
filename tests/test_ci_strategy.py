@@ -69,6 +69,8 @@ if "--out-dir" in runner_args:
         "01_controller_confirmation.png",
         "01_terrain_range_preflight.png",
         "01_third_person_preflight.png",
+        "01_terrain_range_calm_wind.png",
+        "01_terrain_range_severe_wind.png",
         "02_keyboard_fallback.png",
         "03_takeoff.png",
         "04_paused.png",

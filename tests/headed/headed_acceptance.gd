@@ -408,6 +408,7 @@ func _run() -> void:
     var xbox_frd_axis_cases := [
         {"role": "roll", "axis": JOY_AXIS_RIGHT_X, "value": -0.5, "component": 0},
         {"role": "pitch", "axis": JOY_AXIS_RIGHT_Y, "value": -0.5, "component": 1},
+        {"role": "yaw", "axis": JOY_AXIS_LEFT_X, "value": -0.5, "component": 2},
     ]
     for axis_case in xbox_frd_axis_cases:
         for axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]:
