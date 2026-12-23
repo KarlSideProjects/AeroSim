@@ -5342,11 +5342,11 @@ func _refresh_trial_cue() -> void:
             arrow = "←  " if bearing.x < 0.0 else "→  "
         else:
             arrow = "↑  " if bearing.y > 0.0 else "↓  "
-    _trial_cue.text = "%s%.1f m" % [arrow, meters]
+    _trial_cue.text = _format("ui.trial.distance", [arrow, meters])
     if not time_trial.checkpoint_times.is_empty():
         var stamp: float = time_trial.checkpoint_times.back()
         if time_trial.elapsed_seconds - stamp < 1.5:
-            _trial_cue.text += "   ✓ %d/%d · %.2f s" % [time_trial.next_checkpoint_index, time_trial.checkpoint_positions.size(), stamp]
+            _trial_cue.text += "   " + _format("ui.trial.passed", [time_trial.next_checkpoint_index, time_trial.checkpoint_positions.size(), stamp])
 
 
 func _build_finish_panel() -> void:

@@ -290,6 +290,8 @@ ui.gamepad_hud.climb,CLIMB,升降
 ui.gamepad_hud.actions,A ARM/TAKEOFF   Y MODE,A 解鎖／起飛   Y 模式
 ui.gamepad_hud.connected,CONNECTED,已連線
 ui.gamepad_hud.unavailable,CONTROLLER UNAVAILABLE,控制器無法使用
+ui.trial.distance,%s%.1f m,%s%.1f m
+ui.trial.passed,✓ %d/%d · %.2f s,✓ %d/%d · %.2f s
 ui.finish.sectors,Sectors (s)  %s,分段（秒） %s
 ui.finish.best,Session best  %.2f s,本次最佳  %.2f 秒
 ui.finish.improved,New best · %.2f s faster,刷新紀錄 · 快 %.2f 秒
