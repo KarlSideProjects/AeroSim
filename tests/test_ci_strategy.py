@@ -172,7 +172,7 @@ class CiStrategyTest(unittest.TestCase):
             self.assertNotRegex(gut_step_text, re.compile(r"^        if:", re.MULTILINE))
         for later_step in (
             "Headless physics qualification",
-            "Headed acceptance (Xvfb + lavapipe)",
+            "Headed acceptance (Xwayland + hardware Vulkan)",
             "Performance harness smoke (Xvfb + lavapipe)",
             "Install Godot export templates",
             "Export Linux release artifact",
@@ -245,8 +245,8 @@ class CiStrategyTest(unittest.TestCase):
         debug_build_position = self.linux_job.find(debug_build)
         for step, command in (
             (
-                "Headed acceptance (Xvfb + lavapipe)",
-                "run: scripts/run_headed_acceptance.sh --xvfb",
+                "Headed acceptance (Xwayland + hardware Vulkan)",
+                "run: scripts/run_headed_acceptance.sh --xwayland",
             ),
             (
                 "Performance harness smoke (Xvfb + lavapipe)",
@@ -275,7 +275,7 @@ class CiStrategyTest(unittest.TestCase):
             "Record Linux debug artifact provenance",
             "GUT GDScript unit tests",
             "Native atomic boundary negative process",
-            "Headed acceptance (Xvfb + lavapipe)",
+            "Headed acceptance (Xwayland + hardware Vulkan)",
             "Complete-session replay integration",
             "Performance harness smoke (Xvfb + lavapipe)",
             "Headless physics qualification",
@@ -296,7 +296,7 @@ class CiStrategyTest(unittest.TestCase):
         for command in (
             "scripts/run_gut_tests.sh",
             "scripts/test_native_atomic_boundary.sh",
-            "scripts/run_headed_acceptance.sh --xvfb",
+            "scripts/run_headed_acceptance.sh --xwayland",
             "scripts/test_replay_integration.sh",
             "scripts/run_headless_smoke.sh",
         ):

@@ -4,11 +4,16 @@ set -euo pipefail
 godot_bin="${GODOT_BIN:-godot}"
 out_dir="build/headed"
 use_xvfb=0
+use_xwayland=0
 use_lavapipe_diagnostic=0
 display_driver_args=()
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
+        --xwayland)
+            use_xwayland=1
+            shift
+            ;;
         --xvfb)
             use_xvfb=1
             shift
@@ -81,7 +86,28 @@ if [ "$use_lavapipe_diagnostic" -eq 1 ] && [ "$use_xvfb" -ne 1 ]; then
     exit 2
 fi
 
-if [ "$use_xvfb" -eq 1 ]; then
+if [ "$use_xwayland" -eq 1 ]; then
+    [ "$use_xvfb" -eq 0 ] || exit 2
+    hardware_icd="$(select_hardware_vulkan_icd)" || exit 2
+    export VK_ICD_FILENAMES="$hardware_icd"
+    XDG_RUNTIME_DIR="$(mktemp -d)"
+    export XDG_RUNTIME_DIR WAYLAND_DISPLAY=wayland-ci DISPLAY=:55
+    weston --backend=headless-backend.so --use-gl --socket="$WAYLAND_DISPLAY" --width=1920 --height=1080 --idle-time=0 >"$XDG_RUNTIME_DIR/weston.log" 2>&1 &
+    weston_pid=$!
+    trap 'kill "$weston_pid" 2>/dev/null || true; rm -r "$XDG_RUNTIME_DIR"' EXIT
+    for _ in {1..100}; do
+        [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && break
+        sleep 0.1
+    done
+    Xwayland "$DISPLAY" -nolisten tcp -geometry 1920x1080 >"$XDG_RUNTIME_DIR/xwayland.log" 2>&1 &
+    for _ in {1..100}; do
+        xdpyinfo >/dev/null 2>&1 && break
+        sleep 0.1
+    done
+    xdpyinfo | grep -w DRI3
+    launcher=()
+    display_driver_args=(--display-driver x11)
+elif [ "$use_xvfb" -eq 1 ]; then
     command -v xvfb-run >/dev/null
     if [ "$use_lavapipe_diagnostic" -eq 1 ]; then
         lavapipe_icd="${AEROSIM_HEADED_LAVAPIPE_ICD:-/usr/share/vulkan/icd.d/lvp_icd.json}"
