@@ -9,7 +9,9 @@ sources:
   - docs/adr/0002-air-sim-client-compatibility-surface.md
   - docs/adr/0003-px4-sitl-in-minimum.md
   - docs/adr/0011-freeze-external-coordinate-contract.md
-last_verified: 2026-07-26
+  - common/flight/flight_runtime.gd
+  - tests/gut/test_flight_runtime_load.gd
+last_verified: 2026-12-23
 ---
 
 # AeroSim 飛控與相容性
@@ -36,6 +38,17 @@ Player input 不是 public flight command API；direct per-motor PWM 也不在�
 
 這些 mode 的 deterministic native behavior、collision handoff、telemetry 與 replay 都應由 native
 tests 證明；不要把 Godot RigidBody3D contact 視為另一套飛控真相。
+
+### 鍵盤 fallback 的操控範圍
+
+玩家明確選擇 keyboard fallback，且沒有作用中的手把 profile 時，`W`／`S` 控制 pitch、`A`／`D`
+控制 roll、`Q`／`E` 控制 yaw。這是固定幅度的離散輸入：傾角 10°，yaw rate 在 `ANGLE` 為 60°/s、
+在 `ASSISTED_HOLD` 為 40°/s。
+
+這組按鍵只在這兩個 mode 的飛行畫面生效；`ACRO`、暫停、controller safety latch、AirSim API control、
+PX4 SITL 與 demo flight 期間都不輸出。高度保持切換（鍵盤 `H`、手把 `Y`）同樣只在已要求起飛、
+位於飛行畫面且未暫停時生效。證據是 `test_keyboard_fallback_steers_only_active_local_flights` 與
+`test_altitude_hold_only_changes_while_actively_flying`。
 
 ## AirSim Compatibility Surface
 
