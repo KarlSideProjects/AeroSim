@@ -8,6 +8,7 @@ sources:
   - levels/smoke/smoke.tscn
   - src/native/register_types.cpp
   - common/flight/flight_runtime.gd
+  - common/flight/time_trial.gd
   - common/flight/hardware_config.gd
   - common/flight/camera_profile.gd
   - common/flight/drone_visual_loader.gd
@@ -24,7 +25,7 @@ sources:
   - .github/workflows/ci.yml
   - tests/gut/test_flight_runtime_load.gd
   - tests/headless/gsp_launch_contract.gd
-last_verified: 2026-07-29
+last_verified: 2026-12-23
 ---
 
 # AeroSim 運行時架構
@@ -90,12 +91,27 @@ camera 與模型擺放。
 | --- | --- | --- |
 | FPV（主／副 chase camera） | 先轉進機體約定，再套用飛行員設定的 camera angle。 | `test_player_cameras_align_with_the_frd_forward_axis` |
 | 第三人稱相機 | 位於機體 −X 後上方，且只跟隨水平朝向；機體 pitch／roll 不會讓它繞著飛機轉，機體接近垂直時退回由 +Z right 推得的水平朝向。 | `test_third_person_camera_does_not_orbit_with_body_pitch`、headless smoke 的 body-frame offset 檢查 |
+| 玩家自機的可見性 | 自機 mesh 位於獨立 render layer；玩家在地圖內時，主 FPV 相機會剔除這一層，第三人稱相機仍看得到自機，主 FPV 相機也仍看得到副機。 | `test_fpv_excludes_own_airframe_and_keeps_external_camera_visibility` |
 | 匯入的機體模型 | 機鼻對齊機體 +X。模型 AABB 由四支外伸機臂主導，不是機鼻方向的證據；以 nose 側的頂點密度判定。 | `test_imported_drone_nose_aligns_with_the_frd_forward_axis` |
 
 FPV 的 camera angle 與 FOV 由 `config/drones/*.json` 的 `fpv` 區塊與 `HardwareConfig` 出廠
 預設提供，並且飛行中可由 camera 面板調整。`Camera3D.fov` 在預設 `keep_aspect = KEEP_HEIGHT`
 下是**垂直** FOV，因此設定值不可當成水平視角讀。目前出廠預設與 `5_inch_6s` 是 camera angle
 0°、vertical FOV 90°，`5_inch_6s_race` 維持 45° 傾角。
+
+### Time Trial 的判定與呈現
+
+`common/flight/time_trial.gd` 擁有 checkpoint 順序、經過時間、各 checkpoint 通過時間與完成判定；
+`FlightRuntime` 從地圖的 `TimeTrial` 節點讀取路線並呈現結果：
+
+- 場景中只顯示目前目標的標記與目標環；HUD 提示顯示機體到目標的距離，目標在畫面外時加上方向箭頭，
+  暫停時隱藏。
+- 完成畫面列出分段時間、本次最佳與差距。最佳成績依「地圖＋出生點」分開，只存在
+  `FlightRuntime` 的記憶體中；demo flight 不計入。
+- Reset 會清除計時與 checkpoint 進度，並把目標環移回第一個 checkpoint。
+
+證據是 `tests/gut/test_flight_runtime_load.gd` 的 `test_trial_guidance_*`。這些行為不代表 CAP-006
+已通過。
 
 ## 四個重要時序
 
