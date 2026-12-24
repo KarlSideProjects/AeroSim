@@ -2,9 +2,62 @@
 
 > **授權：僅限非商業用途，歡迎研究、教學與交流。** 完整條款見 [LICENSE](LICENSE)，適用範圍與第三方例外見 [授權規範](LICENSING.md)。
 
-可手動飛行、觀察感測資料並重播控制輸入的多旋翼模擬專案。它讓飛行控制與模擬實作者，在同一個虛擬場景中追查「輸入、風場、機體反應與儀表讀值」之間的關係。
+AeroSim 是用 Godot 4.7 和 C++17 開發的多旋翼無人機模擬器。你可以在山谷裡練習懸停、切換第一人稱視角挑戰計時賽，也可以改變風向，從四顆馬達的轉速觀察飛控如何修正姿態。
 
-目前 repo 包含 Godot 飛行場景、C++ 模擬核心、AirSim 相容介面的部分實作，以及本機飛行調校面板。可先閱讀 [手把操作](docs/player_mode_xbox_controls.md)、[GSP 幾何與資料呈現](docs/gsp_drone_geometry.md) 和 [資料集格式](docs/dataset_recording.md)，或依下方 Linux 步驟建置。完整 AirSim-class 最低產品驗收仍未完成，不能將個別測試通過等同於整套平台已就緒。
+[Linux 快速開始](#linux-快速開始) · [第一次飛行](#第一次飛行) · [計時賽](#計時賽) · [地面站](#地面站-gsp) · [PX4 SITL](#px4-sitl-模擬)
+
+![Terrain Range 山谷賽道，第二個檢查點位於山脊下方](docs/images/readme/terrain-range.jpg)
+
+## 第一次飛行
+
+從主選單選擇 **Quick Fly**，確認 Xbox Mode 2 手把設定。沒有手把時，請在提示畫面選擇鍵盤備援。先在起飛平台上方懸停，再朝第一個檢查點移動。想看清前方路線時，切到第一人稱視角（FPV）。
+
+| 操作 | Xbox Mode 2 | 鍵盤備援 |
+| --- | --- | --- |
+| 解鎖起飛 | 左桿拉到底，再按 `A` | `T` |
+| 前後俯仰、左右滾轉 | 右桿上下、左右 | `W`／`S`、`A`／`D` |
+| 左右偏航 | 左桿左右 | `Q`／`E` |
+| 油門 | 左桿上下 | 固定油門 |
+| 切換自穩與輔助懸停 | `Y` | `H` |
+| 切換第三人稱與 FPV | `BACK` | `V` |
+| 暫停或繼續 | `START` | `P` |
+| 回到原出生點 | `X` | `R` |
+| 換到下一個出生點 | `START + X` | `Shift + R` |
+
+鍵盤的 `WASD` 和 `Q`／`E` 只在本機手動飛行的自穩（`ANGLE`）與輔助懸停（`ASSISTED_HOLD`）模式生效。要練習 ACRO，請用手把按住 `RB`，放開即可返回原模式。詳見[手把操作](docs/player_mode_xbox_controls.md)與[鍵盤控制範圍](docs/wiki/flight-control-and-compatibility.md)。
+
+### 看懂飛行儀表
+
+| 起飛平台上方的第三人稱視角 | 切換輔助懸停時的馬達輸出 |
+| --- | --- |
+| ![第三人稱起飛，左上顯示輸入來源與計時，右側顯示電池與飛行資料](docs/images/readme/flight-takeoff.jpg) | ![輔助懸停時，右下四顆馬達的輸出顯示紅色飽和提示](docs/images/readme/flight-altitude-hold.jpg) |
+
+先看左上角確認輸入來源、解鎖狀態和視角，再對照左下的搖桿位置與右下的馬達轉速。右上角的操作儀表板會顯示資料延遲、飛行模式、各馬達推力、電池壓降與機體座標下的風速。馬達標示紅色「飽和」時，代表輸出已碰到限制，單憑這項提示無法判定馬達故障。
+
+## 計時賽
+
+在有計時路線的地圖起飛後，依序通過檢查點，最後飛越金色終點環。畫面只標出目前的目標。看不到圓環時，先沿著箭頭轉向，再看距離是否逐漸縮短。
+
+| FPV 導航 | 通過第一個檢查點 |
+| --- | --- |
+| ![第一人稱視角，左箭頭指向畫面外約 55 公尺的目標](docs/images/readme/flight-fpv.jpg) | ![畫面上方顯示通過提示、分段時間與下一個目標的方向](docs/images/readme/flight-time-trial.jpg) |
+
+| Industrial Yard 終點 | 完賽與重試 |
+| --- | --- |
+| ![工業場地的金色終點環、地面箭頭與方格終點線](docs/images/readme/industrial-yard.jpg) | ![繁中結算畫面，列出分段秒數、本次最佳、時間差與重試按鈕](docs/images/readme/flight-result.jpg) |
+
+暫停時，計時會停止。重置會清空時間和檢查點進度。完賽後選 **重試**，就能在同一路線比較各段用時。最佳成績按地圖與出生點分開計算，只保留在這次執行的記憶體中。示範飛行不列入紀錄。
+
+### 示範飛行與風場
+
+從主選單選擇 `Drone` 或 `Map` 進入飛行設定，選好機體、地圖和風場後，按 `FLY` 手動飛行，或選擇 `Demo Flight` 觀看自動飛行。想觀察風的影響，可以先用 Calm，再換成 Moderate，比較相同飛行階段的機體風速和四顆馬達的推力。
+
+![示範飛行中的四軸機，右上儀表顯示機體風速分量，右下顯示各馬達轉速](docs/images/readme/flight-demo-wind.jpg)
+
+圖中機體風速的兩個水平分量為 −3.54 和 3.54 m/s，合成風速約為 5 m/s。
+
+> 飛行介面截圖取自 [`cec64ce`](https://github.com/KarlSideProjects/AeroSim/commit/cec64ce) 的 Godot 4.7 Forward+ 實機執行畫面（Linux、AMD Radeon 610M）。計時賽由測試腳本推進，秒數僅供展示介面。兩張無儀表的場景圖使用固定鏡頭。下方地面站沿用 [`e15fc63`](https://github.com/KarlSideProjects/AeroSim/commit/e15fc63) 的舊版截圖。所有遙測均為模擬讀值。
+
 
 ## 能觀察與操作什麼
 
@@ -17,45 +70,6 @@
 | 重播與分析資料 | [重播核心](src/native/aerosim_replay.cpp) 重算輸入序列；[DatasetWriter／Reader](dataset/portable.py) 封裝、驗證錄製資料 | 飛行重播與資料集錄製是不同成果；完整產品 session 與跨環境驗收需分別確認 |
 
 [產品能力表](docs/product_capabilities.md) 和 [PRD](PRD_AeroSim.md) 保留完整目標與驗收門檻。其中有些較早的 `Current evidence` 段落仍描述尚無 RPC、風場或資料集功能，與目前 runtime／writer 已存在的實作不同。本 README 以上列程式入口說明「已有實作」，不將這個差異解讀為所有產品門檻已通過。
-
-## 飛行畫面與系統功能
-
-以下截圖都在飛行中擷取。環境：2026-09-17，commit `e15fc63`，`template_debug` 原生建置，Godot 4.7.2 Forward+（Vulkan、NVIDIA RTX 4060 Ti），地圖 Terrain Range。以 AirSim settings 啟動一台 `SimpleFlight` 載具 `Drone1`（內建飛控，不是 PX4），並開啟 GSP 面板。畫面上的推力、轉速、電量與風速都是當次模擬讀值，不是真機量測，也不代表其他設備的顯示或效能。
-
-### 起飛：HUD 與 Operations Dashboard
-
-![Quick Fly 起飛：左側 HUD、右側 Operations Dashboard、電池估計與四顆馬達即時轉速](docs/images/readme/flight-takeoff.jpg)
-
-從主選單按 `Quick Fly` 會載入預設機體與地圖，並先要求確認輸入：可選 Xbox Mode 2 預設設定檔或鍵盤備援；未確認前無法解鎖。解鎖起飛後的畫面分為四區：
-
-- **左上 HUD**：快捷鍵（`T` 解鎖起飛、`P` 暫停、`R` 重置、`Shift+R` 換出生點、`C` ACRO、`H` 定高、`V` 視角、`Esc` 離開），以及控制來源（LOCAL）、油門、輸入設定檔、解鎖狀態、視角、Time Trial 計時與 Quick Adjust 狀態。
-- **右上 Operations Dashboard**：以 30 Hz 更新，可切換載具（圖中為 `Drone1`），列出連線延遲、飛行模式、M1–M4 推力與角速度、電池電壓與壓降、機體座標風速、環境狀態，以及 PID 飽和軸。
-- **中右電池估計**：剩餘飛行時間、電壓、壓降與容量。
-- **下方**：左側以 Xbox Mode 2 雙搖桿圖示顯示目前輸入與手把連線狀態；右側 `LIVE MOTOR TELEMETRY` 依 FL／FR／RL／RR 顯示各馬達轉向與 RPM。
-
-### 定高與飽和提示
-
-![ALTITUDE_HOLD：Dashboard 顯示 MODE ALTITUDE_HOLD，M1–M4 標示 SAT，馬達遙測轉為紅色](docs/images/readme/flight-altitude-hold.jpg)
-
-按 `H` 會以目前高度作為目標進入定高，Dashboard 和搖桿圖示同步顯示 `ALTITUDE_HOLD`。這張截圖拍在剛切入定高、控制器煞停爬升的瞬間：M1–M4 標示 `SAT`（輸出飽和）、`PID sat YAW`，馬達遙測轉為紅色。這是模擬器讓你看到控制器被限制的時刻，不是故障畫面。
-
-### FPV 視角
-
-![FPV：從機體前方看出的第一人稱畫面，HUD 顯示 VIEW: FPV](docs/images/readme/flight-fpv.jpg)
-
-按 `V` 在第三人稱與 FPV 間切換；HUD 的 `VIEW` 欄位同步更新，遙測在兩種視角都保留。可在暫停選單的 `CAMERA` 調整相機設定。
-
-### 出生點與 Time Trial
-
-![換到另一個出生點後起飛，畫面下方顯示 FINISH 標記，HUD 顯示 TIME TRIAL 計時](docs/images/readme/flight-time-trial.jpg)
-
-`Shift+R` 依序切換地圖的出生點，`R` 重置回目前出生點。地圖若定義了 Time Trial 路線，HUD 會顯示下一個檢查點（`NEXT 1/3`）與經過時間，進入檢查點 2.5 m 範圍內即算通過；圖中可見終點的 `FINISH` 標記。
-
-### Demo Flight 與風場
-
-![Demo Flight 在 Moderate 風場下飛行，Dashboard 顯示 WIND body 0.60 4.96 -0.08 m/s](docs/images/readme/flight-demo-wind.jpg)
-
-主選單的 `Drone` 或 `Map` 會進入 Flight Setup，可選機體、地圖與風場預設（Calm／Light／Moderate／Severe），接著按 `FLY` 手動飛行，或按 `Demo Flight` 由內建路線自動飛完約 180 秒：懸停 → 低空通過 → 環繞 → 爬升 → 返航 → 降落。途中有碰撞、速度與高度安全限制，超限會中止。圖中使用 Moderate 風場，Dashboard 的 `WIND body` 顯示機體座標下約 5 m/s 的風，可與馬達推力、姿態反應對照。
 
 ### 地面站 GSP
 
@@ -79,7 +93,7 @@ GSP（Ground Station Panel，地面站開發面板）是本機瀏覽器面板，
 | 機體 | `5-inch 6S`、`5-inch 6S race`、`PX4 Iris`；推力、轉速、電流與幾何都由設定檔提供 | Flight Setup、[`config/drones/`](config/drones/) |
 | 地圖 | Terrain Range（預設）、Industrial Yard，各有多個出生點 | Flight Setup、[`config/maps/`](config/maps/) |
 | 輸入 | Xbox Mode 2 手把（需確認軸對應）、鍵盤備援（固定油門，標示 non-sim control）、控制器監看 | 主選單 `Controller`、暫停選單 `CONTROLLER MONITOR` |
-| 飛行模式 | Angle（自穩）、Acro（角速率，套用 Betaflight RC Rate／Super Rate／Expo）、Altitude Hold | `C`、`H`；暫停選單 `RATES` 可預覽曲線與匯出／匯入 JSON |
+| 飛行模式 | Angle（自穩）、Acro（角速率，套用 Betaflight RC Rate／Super Rate／Expo）、Assisted Hold（輔助懸停） | `C`、`H`；暫停選單 `RATES` 可預覽曲線與匯出／匯入 JSON |
 | 暫停選單 | RESUME、RESET、CHANGE SPAWN、RATES、CAMERA、OSD、CONTROLLER MONITOR、STATUS DIAGRAM、OPEN GSP PANEL、COPY GSP URL、EXIT | `P` |
 | 設定 | 圖形、語言（繁中／English）、原廠重設 | 主選單 `Settings` |
 | Lab Mode | 以完整版 Operations Dashboard 取代飛行中的精簡版 | 主選單 `Lab Mode` |
@@ -164,7 +178,7 @@ export GODOT_BIN=/absolute/path/to/Godot_v4.7-stable_linux.x86_64
 "$GODOT_BIN" --path .
 ```
 
-從畫面選擇 Quick Fly，依輸入確認與起飛提示操作。Xbox 手把採 Mode 2：左桿控制偏航與油門，右桿控制滾轉與俯仰；詳見 [完整操作與輸入判讀](docs/player_mode_xbox_controls.md)。沒有手把時依鍵盤提示使用備援控制。
+啟動後依照[第一次飛行](#第一次飛行)確認輸入並起飛。若開發環境顯示授權阻擋，請先檢查[本機授權測試設定](docs/local-development.md)。
 
 若找不到 `libaerosim_native`，先確認上述 SCons 建置成功。一般飛行展示不需要真實無人機；PX4 SITL 整合測試需要另備對應軟體與設定。桌面繪圖有 Compatibility fallback，但效能與顯示結果仍需在實際設備驗證，不能套用指定 reference runner 的量測值。
 
